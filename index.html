@@ -113,11 +113,13 @@
     background:var(--panel2); color:var(--ink); border:1px solid var(--amber-dk);
     border-radius:8px; padding:8px 12px; cursor:pointer;
   }
-  #pickmap{height:230px; border-radius:10px; border:1px solid var(--amber-dk); margin-bottom:8px; background:#1a130c;}
-  .locinput{
-    width:74px; font-family:'IBM Plex Mono',monospace; font-size:13px;
-    background:var(--panel2); color:var(--ink); border:1px solid var(--amber-dk);
-    border-radius:8px; padding:8px;
+  .pinwrap{position:relative; margin-bottom:8px;}
+  #pickmap{height:250px; border-radius:10px; border:1px solid var(--amber-dk); background:#1a130c;}
+  .centerpin{
+    position:absolute; left:50%; top:50%;
+    transform:translate(-50%,-100%);
+    z-index:800; pointer-events:none;
+    filter:drop-shadow(0 3px 3px rgba(0,0,0,.5));
   }
   .simtime{width:110px;}
   .locresult{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--dim); line-height:1.5;}
@@ -294,17 +296,22 @@
 </section>
 
 <div class="mappanel" id="mappanel">
-  <div class="lbl">Pick a location — times compute to the second</div>
-  <div id="pickmap"></div>
-  <div class="simrow">
-    <button class="mapbtn" data-loc="41.6488,-0.8891">Zaragoza</button>
-    <button class="mapbtn" data-loc="42.20,-1.47">Bardenas</button>
-    <button class="mapbtn" data-loc="42.04,-4.53">Palencia</button>
-    <input type="text" inputmode="decimal" id="locLat" placeholder="lat" class="locinput">
-    <input type="text" inputmode="decimal" id="locLng" placeholder="lng" class="locinput">
-    <button class="mapbtn" id="locCompute">Compute</button>
+  <div class="lbl">Move the map under the pin — PhotoPills style</div>
+  <div class="pinwrap">
+    <div id="pickmap"></div>
+    <div class="centerpin" aria-hidden="true">
+      <svg width="30" height="42" viewBox="0 0 30 42">
+        <path d="M15 1 C7 1 1.5 7 1.5 14.5 C1.5 24 15 40 15 40 C15 40 28.5 24 28.5 14.5 C28.5 7 23 1 15 1 Z"
+              fill="#e8862e" stroke="#0d0b09" stroke-width="2"/>
+        <circle cx="15" cy="14.5" r="5" fill="#0d0b09"/>
+      </svg>
+    </div>
   </div>
-  <div class="locresult" id="locResult">Tap the map or a preset — the shaded band is totality; anywhere outside it gets no C2/C3.</div>
+  <div class="simrow">
+    <button class="mapbtn" id="mapGPS">📍 My location</button>
+    <button class="mapbtn" id="pinSet">📌 Set times from pin</button>
+  </div>
+  <div class="locresult" id="locResult">Pan the map — the readout follows the pin. Nothing is set until you tap the pin button.</div>
 </div>
 
 <div class="simpanel" id="simpanel">
@@ -794,23 +801,75 @@ function applyComputed(r, label){
   msg(`Times set for ${label}`);
   return true;
 }
-document.getElementById("btnGPS").addEventListener("click",()=>{
-  if(!navigator.geolocation){ msg("No geolocation available here"); return; }
+let gpsDot=null;
+function showGPSDot(lat,lng,acc){
+  if(!map) return;
+  if(gpsDot){ map.removeLayer(gpsDot); }
+  gpsDot=L.layerGroup([
+    L.circle([lat,lng],{radius:Math.min(acc||50,800), color:"#6ea8dc", weight:1, fillColor:"#6ea8dc", fillOpacity:0.15}),
+    L.circleMarker([lat,lng],{radius:6, color:"#fff", weight:2, fillColor:"#6ea8dc", fillOpacity:1})
+  ]).addTo(map);
+}
+function getGPS(cb, silent){
+  if(!navigator.geolocation){ if(!silent) msg("No geolocation available here"); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos=>cb(pos.coords),
+    err=>{ if(!silent) msg("GPS blocked here — works on the hosted page in Safari"); },
+    {enableHighAccuracy:true, timeout:12000}
+  );
+}
+let gpsArmed=false, gpsTimer=null;
+document.getElementById("btnGPS").addEventListener("click",e=>{
+  if(!gpsArmed){
+    gpsArmed=true;
+    e.target.textContent="⚠ Tap again to set";
+    e.target.classList.add("on");
+    clearTimeout(gpsTimer);
+    gpsTimer=setTimeout(()=>{
+      gpsArmed=false;
+      e.target.textContent="📍 Set from GPS";
+      e.target.classList.remove("on");
+    },3000);
+    return;
+  }
+  clearTimeout(gpsTimer);
+  gpsArmed=false;
+  e.target.textContent="📍 Set from GPS";
+  e.target.classList.remove("on");
   msg("Getting GPS fix…");
-  navigator.geolocation.getCurrentPosition(pos=>{
-    const {latitude:lat, longitude:lng, altitude}=pos.coords;
-    const r=eclCircumstances(lat,lng, altitude||300);
-    applyComputed(r, `GPS ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
-  }, err=>{
-    msg("GPS blocked here — works on the hosted page in Safari");
-  }, {enableHighAccuracy:true, timeout:12000});
+  getGPS(c=>{
+    const r=eclCircumstances(c.latitude, c.longitude, c.altitude||300);
+    showGPSDot(c.latitude, c.longitude, c.accuracy);
+    applyComputed(r, `GPS ${c.latitude.toFixed(4)}, ${c.longitude.toFixed(4)}`);
+  });
 });
-// ---- map picker ----
-let map=null, marker=null;
+document.getElementById("mapGPS").addEventListener("click",()=>{
+  msg("Getting GPS fix…");
+  getGPS(c=>{
+    showGPSDot(c.latitude, c.longitude, c.accuracy);
+    if(map) map.setView([c.latitude, c.longitude], Math.max(map.getZoom(),11));
+  });
+});
+// ---- map picker (pan-under-pin) ----
+let map=null;
+function pinPreview(){
+  if(!map) return;
+  const c=map.getCenter();
+  const r=eclCircumstances(c.lat, c.lng, 300);
+  const res=document.getElementById("locResult");
+  if(r.total){
+    const dur=Math.round((r.C3-r.C2)*3600);
+    res.className="locresult ok";
+    res.textContent=`${c.lat.toFixed(4)}, ${c.lng.toFixed(4)} · TOTAL ${Math.floor(dur/60)}m ${String(dur%60).padStart(2,"0")}s · C2 ${utToHMS(r.C2,2)} · sun ${r.altMax.toFixed(1)}° — tap the pin button to set`;
+  }else{
+    res.className="locresult bad";
+    res.textContent=`${c.lat.toFixed(4)}, ${c.lng.toFixed(4)} · ⚠ PARTIAL ONLY (${Math.round(r.mag*100)}%) — pan into the shaded band`;
+  }
+}
 function initMap(){
   if(map || typeof L==="undefined") return;
   try{
-    map=L.map("pickmap",{zoomControl:true, attributionControl:false}).setView([41.9,-1.5],7);
+    map=L.map("pickmap",{zoomControl:true, attributionControl:false}).setView([41.6488,-0.8891],9);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:15}).addTo(map);
     // totality band from the engine
     const north=[], south=[];
@@ -825,37 +884,20 @@ function initMap(){
       L.polygon([...south, ...north.reverse()],
         {color:"#e8862e", weight:1.5, fillColor:"#e8862e", fillOpacity:0.15}).addTo(map);
     }
-    map.on("click",e=>{
-      setMarker(e.latlng.lat, e.latlng.lng);
-      document.getElementById("locLat").value=e.latlng.lat.toFixed(4);
-      document.getElementById("locLng").value=e.latlng.lng.toFixed(4);
-      applyComputed(eclCircumstances(e.latlng.lat, e.latlng.lng, 300),
-        `${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)}`);
-    });
-  }catch(e){ /* map unavailable — lat/lng inputs still work */ }
+    map.on("moveend", pinPreview);
+    pinPreview();
+    // show current location dot without prompting, if permission already granted
+    if(navigator.permissions && navigator.permissions.query){
+      navigator.permissions.query({name:"geolocation"}).then(p=>{
+        if(p.state==="granted") getGPS(c=>showGPSDot(c.latitude,c.longitude,c.accuracy), true);
+      }).catch(()=>{});
+    }
+  }catch(e){ /* map unavailable */ }
 }
-function setMarker(lat,lng){
-  if(!map) return;
-  if(marker) marker.setLatLng([lat,lng]);
-  else marker=L.marker([lat,lng]).addTo(map);
-}
-document.querySelectorAll("[data-loc]").forEach(b=>{
-  b.addEventListener("click",()=>{
-    const [lat,lng]=b.dataset.loc.split(",").map(Number);
-    document.getElementById("locLat").value=lat;
-    document.getElementById("locLng").value=lng;
-    setMarker(lat,lng);
-    if(map) map.panTo([lat,lng]);
-    applyComputed(eclCircumstances(lat,lng,300), b.textContent);
-  });
-});
-document.getElementById("locCompute").addEventListener("click",()=>{
-  const lat=parseFloat(document.getElementById("locLat").value);
-  const lng=parseFloat(document.getElementById("locLng").value);
-  if(isNaN(lat)||isNaN(lng)){ msg("Enter lat and lng first"); return; }
-  setMarker(lat,lng);
-  if(map) map.panTo([lat,lng]);
-  applyComputed(eclCircumstances(lat,lng,300), `${lat.toFixed(3)}, ${lng.toFixed(3)}`);
+document.getElementById("pinSet").addEventListener("click",()=>{
+  if(!map){ msg("Map not loaded"); return; }
+  const c=map.getCenter();
+  applyComputed(eclCircumstances(c.lat, c.lng, 300), `pin ${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`);
 });
 document.getElementById("togVoice").addEventListener("click",e=>{
   voiceOn=!voiceOn;
