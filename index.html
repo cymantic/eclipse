@@ -135,6 +135,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   .locresult{font-family:'IBM Plex Mono',monospace; font-size:12px; color:var(--dim); line-height:1.5;}
   .locresult.ok{color:var(--green);}
   .locresult.bad{color:var(--red);}
+  .locresult.warn{color:var(--amber);}
+  .tcard.mx{border-color:var(--amber-dk);}
+  body.partialmode .banner.hot{border-color:var(--amber);}
   .anim-info .tog{padding:5px 12px; font-size:12.5px; flex:none;}
   .resetwrap{display:flex; justify-content:center; padding:16px;}
   .simpanel{margin-bottom:12px;}
@@ -286,13 +289,17 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       <label id="labC1">C1</label><small id="subC1">First contact — partial begins</small>
       <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tC1" value="19:34:40">
     </div>
-    <div class="tcard total">
+    <div class="tcard total" id="cardC2">
       <label>C2</label><small>Totality begins — filter off</small>
       <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tC2" value="20:29:02">
     </div>
-    <div class="tcard total">
+    <div class="tcard total" id="cardC3">
       <label>C3</label><small>Totality ends — filter on</small>
       <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tC3" value="20:30:27">
+    </div>
+    <div class="tcard mx" id="cardMX" style="display:none">
+      <label>Max</label><small id="subMX">Deepest crescent</small>
+      <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tMX" value="20:29:44">
     </div>
     <div class="tcard">
       <label id="labSS">Sunset</label><small id="subSS">Sun sets mid-partial (no C4)</small>
@@ -397,18 +404,18 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   <div class="lbl">Settings quick reference</div>
   <div class="ref">
     <table>
-      <tr><td>TELE partial</td><td>ISO 160 · f/8 · ~1/1000 (test) · filter ON</td></tr>
-      <tr><td>TELE beads/ring</td><td>ISO 160 · f/8 · 1/4000 · filter OFF · burst</td></tr>
-      <tr><td>TELE totality</td><td>ISO 160 · f/8 · bracket 1/2000 → 1/2s (base 1/60, 9fr, ±4EV)</td></tr>
-      <tr><td>SONY eclipse</td><td>ISO 3200 · f/1.8 · 2s continuous</td></tr>
-      <tr><td>SONY Perseids</td><td>ISO 3200 · f/1.8 · 10s continuous (after dark)</td></tr>
-      <tr><td>WIDE timelapse</td><td>ISO 400 · f/4 · aperture priority · 5s interval</td></tr>
+      <tr><td>TELE partial</td><td>ISO 800 · f/5.6 · test with sun LOW · filter ON</td></tr>
+      <tr><td>TELE beads/ring</td><td>ISO 800 · f/5.6 · 1/4000 · drive CH · filter OFF</td></tr>
+      <tr><td>TELE totality</td><td>ISO 800 · f/5.6 · BKT 7fr × 1⅔EV · base 1/60 (1/2000→1/2s)</td></tr>
+      <tr><td>SONY totality</td><td>ISO 400 · f/1.8 · 2s · continuous Lo · from C2 −3m</td></tr>
+      <tr><td>SONY Perseids</td><td>ISO 3200–6400 · f/1.8 · 10s · new moon, 40–60° off radiant</td></tr>
+      <tr><td>WIDE timelapse</td><td>ISO 800 · f/4 · A mode · AVERAGE metering · EC −1⅓ · 5s</td></tr>
       <tr><td class="see">SEESTAR partial</td><td>Solar mode · filter ON · video or 30s interval stills — it tracks itself</td></tr>
       <tr><td class="see">SEESTAR totality</td><td>Filter OFF at C2 −60s · keep recording video · refit at C3 +30s</td></tr>
     </table>
   </div>
   <div class="ref">
-    <b>Sun drift @ 400mm:</b> frame covers <span class="fovnum">3.4° × 2.2°</span> (~6 sun-widths). Drift <span class="fovnum">0.25°/min</span> down-right toward horizon → crosses long side in <span class="fovnum">~13 min</span>, short side <span class="fovnum">~9 min</span>. Recentre every 3–4 min. Park sun upper-left at C2 −5m. Max shutter without trailing: <span class="fovnum">1/2s</span>. <b>Seestar</b> needs none of this — its mount tracks the sun continuously. Just make sure the tripod is dead level and it has a clear view down to the horizon (sun is only ~6–10° up).
+    <b>Sun drift @ 400mm:</b> frame covers <span class="fovnum">3.4° × 2.2°</span> (~6 sun-widths). Drift <span class="fovnum">0.25°/min</span> down-right toward horizon → crosses long side in <span class="fovnum">~13 min</span>, short side <span class="fovnum">~9 min</span>. Recentre every 3–4 min. Park sun upper-left at C2 −5m. Max shutter without trailing: <span class="fovnum">1/2s</span>. <b>All bodies:</b> Long Exposure NR OFF · fixed WB 5500K · RAW lossless · image review OFF. <b>Seestar</b> needs none of this — its mount tracks the sun continuously. Just make sure the tripod is dead level and it has a clear view down to the horizon (sun is only ~6–10° up).
   </div>
 </section>
 
@@ -622,28 +629,48 @@ function eclPathBand(){
 const CUES = [
   {phase:"Setup"},
   {ref:"C1", off:-3000, cam:["see"], voice:"Seestar setup. Level tripod, solar mode, filter on, find the sun.", act:"Seestar: level tripod, power on, Solar mode, filter ON, auto-goto sun.", note:"Battery ≥80%, storage clear. Confirm it's tracking — then it runs itself."},
-  {ref:"C1", off:-2700, cam:["tele"], voice:"Telephoto setup. Filter on, focus on the limb, tape the ring, stabiliser off.", act:"Filter on. MF on sun limb, tape ring. OIS off. ISO 160 · f/8.", note:"Test filter exposure now (~1/500–1/2000). Fresh batteries + cards everywhere."},
+  {ref:"C1", off:-2700, cam:["tele"], voice:"Telephoto setup. Filter on, focus on the limb, tape the ring, stabiliser off.", act:"Filter ON. MF on sun limb/sunspot, tape ring. OIS off. ISO 800 · f/5.6.", note:"Test filter exposure with the sun LOW — extinction costs 1–2 stops vs midday. Long Exp NR OFF."},
   {ref:"C1", off:-1200, cam:["sony","wide"], voice:"Compose the Sony and the wide. Focus and tape.", act:"Compose landscape frames, focus + tape.", note:"Sun very low WNW — check nothing blocks it as it sinks."},
   {ref:"C1", off:-120, cam:["see"], voice:"Start Seestar recording.", act:"Seestar: start recording — video, or stills every 30s.", note:"Leave it alone from here until C2 −60s."},
   {phase:"Partial — C1 to C2"},
   {ref:"C1", off:0, cam:["tele"], voice:"First contact. Partial begins. One frame every two to three minutes.", act:"C1 — partial begins. 1 frame every 2–3 min through filter.", note:"Recentre every 3–4 min."},
-  {ref:"C2", off:-2400, cam:["wide"], voice:"Start the wide timelapse. Aperture priority, five second interval.", act:"Start interval timer: 1fr / 5s. Aperture priority f/4 · ISO 400.", note:"Camera ramps shutter itself. Don't touch again."},
-  {ref:"C2", off:-600, cam:["sony"], voice:"Start the Sony intervalometer. Two seconds, continuous.", act:"Start intervalometer: 2s · f/1.8 · ISO 3200, continuous.", note:"Runs unattended through totality — planets + any bright Perseid."},
+  {ref:"C2", off:-2700, cam:["wide"], voice:"Start the wide timelapse. Aperture priority, five second interval.", act:"Start interval timer: 1fr / 5s · A mode · f/4 · ISO 800 · AVERAGE metering · EC −1⅓.", note:"~550 frames to C3 — comfortable on one battery. Don't touch again until C3 +3m."},
+  {ref:"C2", off:-600, cam:["tele"], voice:"Ten minutes. Recheck focus and note your filtered exposure.", act:"Re-check focus at 100% on the limb, re-tape. NOTE last filtered shutter speed.", note:"Thermal drift over the last hour moves a long lens. If you're near 1/1000, use bracket base 1/60; if near 1/4000, use 1/125."},
   {ref:"C2", off:-300, cam:["tele"], voice:"Five minutes. Final recentre. Park the sun upper left.", act:"Final recentre — park sun upper-left of frame.", note:"Light falling fast. Watch for shadow bands."},
+  {ref:"C2", off:-180, cam:["sony"], voice:"Start the Sony. Two seconds, continuous low.", act:"Start Sony run: 2s · f/1.8 · ISO 400 · continuous Lo, shutter locked.", note:"Long Exp NR OFF. Runs unattended to C3 +2m — twilight scene, planets, fireball chance."},
   {ref:"C2", off:-60, cam:["see"], danger:true, voice:"One minute. Seestar filter off.", act:"Seestar: FILTER OFF. Leave it recording.", note:"Done first so it doesn't clash with the tele filter at −30s. Exposure is automatic."},
-  {ref:"C2", off:-30, cam:["tele"], danger:true, voice:"Thirty seconds. Tele filter off. One four thousand. Ready for beads.", act:"TELE FILTER OFF. Shutter 1/4000. Hold burst for beads + diamond ring.", note:"Glasses stay on YOUR eyes until totality is full."},
+  {ref:"C2", off:-30, cam:["tele"], danger:true, voice:"Thirty seconds. Tele filter off. Drive to continuous high. One four thousand.", act:"TELE FILTER OFF · drive dial to CH · 1/4000. Hold burst through the ring.", note:"NOT a bracket. Ring lasts 2–3s — you want 20+ frames. Glasses stay on YOUR eyes."},
   {phase:"Totality — naked eyes safe"},
   {ref:"C2", off:0, cam:["tele"], danger:true, voice:"Totality. Glasses off.", act:"C2 — TOTALITY.", note:"Diamond ring → beads → corona. Seestar films it all hands-free."},
-  {ref:"C2", off:10, cam:["tele"], voice:"Bracket run one.", act:"Bracket run 1: base 1/60 · 9 frames · ±4EV.", note:"Prominences 1/2000 → outer corona 1/2s."},
-  {ref:"C2", off:30, cam:["tele"], voice:"Bracket run two. Then look up.", act:"Bracket run 2. Then STOP — look up for 20 seconds.", note:"Corona, planets, 360° sunset. Don't miss it."},
-  {ref:"C3", off:-20, cam:["tele"], danger:true, voice:"Twenty seconds. One four thousand for the ring.", act:"Shutter 1/4000. Burst ready for second diamond ring.", note:"Watch the western limb brighten."},
+  {ref:"C2", off:10, cam:["tele"], voice:"Drive to bracket. Run one.", act:"Drive dial CH → BKT. Bracket run 1: base 1/60 · 7 frames · 1⅔EV.", note:"Covers 1/2000 → 1/2s: prominences to outer corona. ~2s per run."},
+  {ref:"C2", off:25, cam:["tele"], voice:"Run two, then run three.", act:"Bracket runs 2 and 3 — same base, redundancy.", note:"Three runs banked. Now stop touching the camera."},
+  {ref:"C2", off:40, cam:[], voice:"Stop. Look up. Phone for the horizon.", act:"LOOK UP — 15 seconds, no camera. Then iPhone for the 360° horizon.", note:"Lock focus+exposure with a long-press, no Night Mode, 10 seconds. Phone away by C3 −20s."},
+  {ref:"C3", off:-20, cam:["tele"], danger:true, voice:"Twenty seconds. Drive back to continuous high. One four thousand.", act:"Drive dial BKT → CH · 1/4000. Eye to finder, burst ready.", note:"Second ring arrives without warning. Watch the western limb brighten."},
   {phase:"Egress"},
   {ref:"C3", off:0, cam:["tele"], danger:true, voice:"C three. Glasses on. Filter on.", act:"C3 — diamond ring burst → TELE FILTER ON within 30s.", note:"Glasses back on eyes instantly."},
   {ref:"C3", off:30, cam:["see"], danger:true, voice:"Seestar filter on.", act:"Seestar: FILTER BACK ON.", note:"Sun is still 99% covered so a few seconds' grace — but don't dawdle."},
-  {ref:"C3", off:120, cam:["tele","sony"], voice:"Resume telephoto partials. Stop and review the Sony.", act:"Resume partial frames 2–3 min. Sony: stop interval, review.", note:"WIDE + Seestar keep running for the full arc."},
+  {ref:"C3", off:120, cam:["tele","sony"], voice:"Filter on. Resume partials. Stop the Sony.", act:"Resume partial frames 2–3 min. Sony: stop run, review.", note:"Tele filter must already be back on."},
+  {ref:"C3", off:180, cam:["wide"], voice:"Swap the wide battery and restart the timelapse.", act:"WIDE: battery swap + restart interval. Support by the tripod head, not the body.", note:"Check EC still −1⅓. A 3-min gap here is fine — interpolate in post."},
   {ref:"SS", off:0, cam:["tele","see"], voice:"Sunset. Filters stay on.", act:"Partially-eclipsed sun on the horizon — filters stay ON.", note:"Later: Sony → 10s · f/1.8 · ISO 3200 for Perseids."}
 ];
 const TAGNAMES = {tele:"TELE", sony:"SONY", wide:"WIDE", see:"SEE"};
+const CUES_PARTIAL = [
+  {phase:"Setup"},
+  {ref:"C1", off:-3000, cam:["see"], voice:"Seestar setup. Level tripod, solar mode, filter on, find the sun.", act:"Seestar: level tripod, Solar mode, filter ON, auto-goto sun.", note:"Filter stays on for the whole event — there is no totality here."},
+  {ref:"C1", off:-2700, cam:["tele"], voice:"Telephoto setup. Filter on, focus on the limb, tape the ring.", act:"Filter ON. MF on sun limb, tape ring. OIS off. ISO 800 · f/5.6.", note:"Test with the sun LOW. This filter does NOT come off today. Long Exp NR OFF."},
+  {ref:"C1", off:-1200, cam:["sony","wide"], voice:"Compose the Sony and the wide.", act:"Compose landscape frames, focus + tape.", note:"Light change is subtle below ~80% magnitude, obvious above it."},
+  {ref:"C1", off:-120, cam:["see"], voice:"Start Seestar recording.", act:"Seestar: start recording — stills every 30s.", note:"Tracks by itself. Leave alone."},
+  {phase:"Partial eclipse"},
+  {ref:"C1", off:0, cam:["tele"], voice:"First contact. Partial begins. Filter stays on.", act:"C1 — first contact. 1 frame every 2–3 min through filter.", note:"Recentre every 3–4 min at 400mm."},
+  {ref:"MX", off:-1800, cam:["wide"], voice:"Start the wide timelapse.", act:"Start interval timer: 1fr / 5s · A mode · f/4 · ISO 800 · AVERAGE · EC −1⅓.", note:"Captures the dimming and colour shift around maximum."},
+  {ref:"MX", off:-300, cam:["tele"], voice:"Five minutes to maximum. Recentre.", act:"Recentre. Frame for the deepest crescent.", note:"Look for crescent shadows under leafy trees — a classic partial shot."},
+  {ref:"MX", off:0, cam:["tele","see"], danger:true, voice:"Maximum eclipse. Filter stays on.", act:"MAXIMUM ECLIPSE — deepest crescent. Burst a sequence.", note:"FILTER STAYS ON. Eclipse glasses on your eyes at all times."},
+  {phase:"Egress"},
+  {ref:"MX", off:600, cam:["tele"], voice:"Resume partial frames.", act:"Resume 1 frame every 2–3 min.", note:"Crescent thinning back the other way."},
+  {ref:"SS", off:0, cam:["tele","see"], voice:"Eclipse over.", act:"Final frame — filters stay ON.", note:"Later: Sony → 10s · f/1.8 · ISO 3200 for Perseids."}
+];
+let mode="total";
+function activeCues(){ return mode==="partial" ? CUES_PARTIAL : CUES; }
 
 // ---------- storage ----------
 const mem = {};
@@ -661,7 +688,8 @@ const store = {
 };
 
 // ---------- state ----------
-let contacts = {C1:"19:34:40", C2:"20:29:02", C3:"20:30:27", SS:"21:07:00"};
+let contacts = {C1:"19:34:40", C2:"20:29:02", C3:"20:30:27", MX:"20:29:44", SS:"21:07:00"};
+let magPct = 100;
 let kinds = {start:"C1", end:"sunset"};
 function updateKindLabels(){
   const l1=document.getElementById("labC1"), s1=document.getElementById("subC1");
@@ -670,6 +698,15 @@ function updateKindLabels(){
   else { l1.textContent="Sunrise"; s1.textContent="Eclipse already underway at sunrise"; }
   if(kinds.end==="C4"){ l4.textContent="C4"; s4.textContent="Last contact — eclipse over"; }
   else { l4.textContent="Sunset"; s4.textContent="Sun sets mid-partial (no C4)"; }
+  // partial mode: C2/C3 cards become a single Max eclipse card
+  const cardC2=document.getElementById("cardC2"), cardC3=document.getElementById("cardC3");
+  const cardMX=document.getElementById("cardMX");
+  const partial = mode==="partial";
+  cardC2.style.display = partial? "none":"";
+  cardC3.style.display = partial? "none":"";
+  cardMX.style.display = partial? "":"none";
+  document.getElementById("subMX").textContent = `Deepest crescent — ${magPct}% magnitude`;
+  document.body.classList.toggle("partialmode", partial);
   const last=CUES[CUES.length-1];
   if(kinds.end==="C4"){
     last.act="C4 — eclipse over. Final frame, pack down.";
@@ -737,24 +774,32 @@ function lerpColor(c1,c2,f){
   return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*f)).join(",")})`;
 }
 function drawAnim(t){
-  const C1=parseT(contacts.C1), C2=parseT(contacts.C2), C3=parseT(contacts.C3), SS=parseT(contacts.SS);
-  if([C1,C2,C3].some(v=>v==null)) return;
   const rS=42, rM=43.5, Rsum=rS+rM, Rdiff=rM-rS;
-  // signed separation: +Rsum at C1 → +Rdiff at C2 → −Rdiff at C3 → out
-  let s;
-  if(t<=C1)      s = Rsum + (C1-t)/(C2-C1)*(Rsum-Rdiff)*0.6;
-  else if(t<C2)  s = Rsum - (t-C1)/(C2-C1)*(Rsum-Rdiff);
-  else if(t<=C3) s = Rdiff - (t-C2)/(C3-C2)*(2*Rdiff);
-  else           s = -Rdiff - (t-C3)/(C2-C1)*(Rsum-Rdiff);
-  s = Math.max(Math.min(s, Rsum+40), -(Rsum+40));
-  // trajectory tilted ~25° (moon from upper-right → lower-left)
+  let s, total=false, obs=0;
+  if(mode==="partial"){
+    const C1=parseT(contacts.C1), MX=parseT(contacts.MX), END=parseT(contacts.SS);
+    if([C1,MX,END].some(v=>v==null)) return;
+    const dMin = rS + rM - 2*rS*(magPct/100);   // separation at maximum
+    if(t<=C1)      s = Rsum + (C1-t)/Math.max(1,(MX-C1))*(Rsum-dMin)*0.6;
+    else if(t<MX)  s = Rsum - (t-C1)/(MX-C1)*(Rsum-dMin);
+    else if(t<END) s = dMin + (t-MX)/(END-MX)*(Rsum-dMin);
+    else           s = Rsum;
+    s=Math.min(s, Rsum+40);
+    obs = obscuration(Math.abs(s), rS, rM);
+  } else {
+    const C1=parseT(contacts.C1), C2=parseT(contacts.C2), C3=parseT(contacts.C3);
+    if([C1,C2,C3].some(v=>v==null)) return;
+    if(t<=C1)      s = Rsum + (C1-t)/(C2-C1)*(Rsum-Rdiff)*0.6;
+    else if(t<C2)  s = Rsum - (t-C1)/(C2-C1)*(Rsum-Rdiff);
+    else if(t<=C3) s = Rdiff - (t-C2)/(C3-C2)*(2*Rdiff);
+    else           s = -Rdiff - (t-C3)/(C2-C1)*(Rsum-Rdiff);
+    s = Math.max(Math.min(s, Rsum+40), -(Rsum+40));
+    obs = obscuration(Math.abs(s), rS, rM);
+    total = obs>=0.999;
+  }
   const ang = 25*Math.PI/180;
   const mx = 200 + s*Math.cos(ang);
   const my = 85  - s*Math.sin(ang);
-  const d = Math.abs(s);
-  const obs = obscuration(d, rS, rM);
-  const total = obs>=0.999;
-  // sky darkens non-linearly
   const dark = Math.pow(obs, 3);
   document.getElementById("sky").setAttribute("fill",
     total ? "#07070d" : lerpColor("#2a4a6e","#0b0e1a", dark));
@@ -765,14 +810,18 @@ function drawAnim(t){
   document.getElementById("coronaC").setAttribute("cx",200);
   document.getElementById("coronaC").setAttribute("cy",85);
   document.getElementById("glow").setAttribute("opacity", total?0:Math.max(.15,1-dark));
-  // labels
   const ph=document.getElementById("animPhase"), ob=document.getElementById("animObs");
   ph.classList.toggle("total", total);
-  if(SS!=null && t>=SS){ ph.textContent="Sun set"; ob.textContent=""; }
-  else if(t<C1){ ph.textContent="Pre-eclipse"; ob.textContent=`C1 in ${fmtCD(C1-t)}`; }
-  else if(total){ ph.textContent="TOTALITY"; ob.textContent=`C3 in ${fmtCD(C3-t)}`; }
-  else if(t<C2){ ph.textContent="Partial — ingress"; ob.textContent=`${Math.round(obs*100)}% obscured`; }
-  else { ph.textContent="Partial — egress"; ob.textContent=`${Math.round(obs*100)}% obscured`; }
+  const END=parseT(contacts.SS), C1=parseT(contacts.C1);
+  if(END!=null && t>=END){ ph.textContent = kinds.end==="C4" ? "Eclipse over" : "Sun set"; ob.textContent=""; }
+  else if(C1!=null && t<C1){ ph.textContent="Pre-eclipse"; ob.textContent=`${kinds.start==="C1"?"C1":"Sunrise"} in ${fmtCD(C1-t)}`; }
+  else if(total){ ph.textContent="TOTALITY"; ob.textContent=`C3 in ${fmtCD(parseT(contacts.C3)-t)}`; }
+  else if(mode==="partial"){
+    const MX=parseT(contacts.MX);
+    ph.textContent = t<MX ? "Partial — ingress" : "Partial — egress";
+    ob.textContent=`${Math.round(obs*100)}% obscured · max ${magPct}%`;
+  }
+  else { ph.textContent = t<parseT(contacts.C2) ? "Partial — ingress" : "Partial — egress"; ob.textContent=`${Math.round(obs*100)}% obscured`; }
 }
 
 // ---------- render run sheet ----------
@@ -780,7 +829,7 @@ function render(){
   const el = document.getElementById("runsheet");
   el.innerHTML = "";
   let idx = 0;
-  CUES.forEach(c=>{
+  activeCues().forEach(c=>{
     if(c.phase){
       const d=document.createElement("div");
       d.className="phase"; d.textContent=c.phase;
@@ -795,7 +844,7 @@ function render(){
       <div class="chk">${checks[idx]?"✓":""}</div>
       <div class="rtimes">
         <div class="rt-local">${t!=null?fmtT(t):"--:--"}</div>
-        <div class="rt-off">${fmtOff(c.ref==="SS"?(kinds.end==="C4"?"C4":"Set"):c.ref, c.off)}</div>
+        <div class="rt-off">${fmtOff(c.ref==="SS"?(kinds.end==="C4"?"C4":"Set"):(c.ref==="MX"?"Max":c.ref), c.off)}</div>
       </div>
       <div class="rbody">
         <div class="ract ${c.danger?"danger":""}">${(c.cam||[]).map(x=>`<span class="tag ${x}">${TAGNAMES[x]}</span>`).join("")}${c.act}</div>
@@ -812,9 +861,12 @@ function render(){
   });
   const c2=parseT(contacts.C2), c3=parseT(contacts.C3);
   const durEl=document.getElementById("duration");
-  if(c2!=null&&c3!=null&&c3>c2){
+  const c1=parseT(contacts.C1), ss=parseT(contacts.SS);
+  if(mode==="partial"){
+    const len=(c1!=null&&ss!=null&&ss>c1)? ` · runs <b>${Math.round((ss-c1)/60)} min</b>`:"";
+    durEl.innerHTML=`<b>PARTIAL ${magPct}%</b> — no totality${len}`;
+  } else if(c2!=null&&c3!=null&&c3>c2){
     const d=c3-c2;
-    const c1=parseT(contacts.C1);
     const partial = (c1!=null&&c2>c1) ? ` · Partial C1→C2 <b>${Math.round((c2-c1)/60)} min</b>` : "";
     durEl.innerHTML=`Totality <b>${Math.floor(d/60)}m ${String(d%60).padStart(2,"0")}s</b>${partial}`;
   } else durEl.textContent="";
@@ -829,7 +881,7 @@ function tick(){
   clock.classList.toggle("sim", simMode);
   drawAnim(now + lookahead*60);
   const rows=[...document.querySelectorAll(".row")];
-  const cs=CUES.filter(c=>!c.phase);
+  const cs=activeCues().filter(c=>!c.phase);
   let next=null;
   cs.forEach((c,i)=>{
     const t=cueTime(c);
@@ -848,10 +900,14 @@ function tick(){
   const banner=document.getElementById("banner");
   const nl=document.getElementById("nextLabel");
   const cd=document.getElementById("countdown");
-  const c2=parseT(contacts.C2), c3=parseT(contacts.C3);
-  if(c2!=null&&c3!=null&&now>=c2&&now<c3){
+  const c2=parseT(contacts.C2), c3=parseT(contacts.C3), mxT=parseT(contacts.MX);
+  if(mode!=="partial" && c2!=null&&c3!=null&&now>=c2&&now<c3){
     nl.textContent="TOTALITY — C3 in";
     cd.textContent=fmtCD(c3-now);
+    banner.classList.add("hot");
+  } else if(mode==="partial" && mxT!=null && now<mxT && mxT-now<=900){
+    nl.textContent=`MAX ECLIPSE (${magPct}%) in`;
+    cd.textContent=fmtCD(mxT-now);
     banner.classList.add("hot");
   } else if(next){
     nl.textContent=next.c.act.replace(/<[^>]+>/g,"").slice(0,60);
@@ -881,7 +937,7 @@ function msg(text){
   msgTimer=setTimeout(()=>m.classList.remove("show"),1800);
 }
 async function saveState(){
-  await store.set("eclipse-2026", JSON.stringify({contacts,checks,kinds}));
+  await store.set("eclipse-2026", JSON.stringify({contacts,checks,kinds,mode,magPct}));
 }
 async function loadState(){
   try{
@@ -891,10 +947,13 @@ async function loadState(){
       if(s.contacts) contacts={...contacts,...s.contacts};
       if(s.checks) checks=s.checks;
       if(s.kinds) kinds={...kinds,...s.kinds};
+      if(s.mode) mode=s.mode;
+      if(typeof s.magPct==="number") magPct=s.magPct;
     }
   }catch(e){}
-  ["C1","C2","C3","SS"].forEach(k=>{
-    document.getElementById("t"+k).value=contacts[k];
+  ["C1","C2","C3","MX","SS"].forEach(k=>{
+    const el=document.getElementById("t"+k);
+    if(el && contacts[k]) el.value=contacts[k];
   });
   updateKindLabels();
 }
@@ -911,7 +970,7 @@ function normTime(v){ // accepts "20:29:02", "202902", "2029", "20 29 02" → "H
   if(H>23||M>59||S>59) return null;
   return `${String(H).padStart(2,"0")}:${String(M).padStart(2,"0")}:${String(S).padStart(2,"0")}`;
 }
-["C1","C2","C3","SS"].forEach(k=>{
+["C1","C2","C3","MX","SS"].forEach(k=>{
   document.getElementById("t"+k).addEventListener("change",e=>{
     const n=normTime(e.target.value);
     if(n===null){ e.target.value=contacts[k]; return; }
@@ -923,23 +982,42 @@ function normTime(v){ // accepts "20:29:02", "202902", "2029", "20 29 02" → "H
 });
 function applyComputed(r, label){
   const res=document.getElementById("locResult");
-  if(!r.total){
+  if(!r.total && r.mag<=0){
     if(res){
       res.className="locresult bad";
-      res.textContent = r.mag<=0
-        ? `⚠ ${label}: NO ECLIPSE visible here. Times NOT changed.`
-        : `⚠ ${label}: PARTIAL ONLY (${Math.round(r.mag*100)}% mag) — NO totality here. Move inside the shaded band. Times NOT changed.`;
+      res.textContent=`⚠ ${label}: NO ECLIPSE visible here. Times NOT changed.`;
     }
-    msg(`⚠ ${label}: outside totality — times not changed`);
+    msg(`⚠ ${label}: no eclipse — times not changed`);
     return false;
   }
+  if(!r.total){
+    // partial-only site: run the partial sheet
+    mode="partial";
+    magPct=Math.round(r.mag*100);
+    kinds.start=r.startKind; kinds.end=r.endKind;
+    contacts.C1 = utToHMS(r.startKind==="C1" ? r.C1 : r.sunrise, 2) || contacts.C1;
+    contacts.MX = utToHMS(r.max,2);
+    contacts.SS = utToHMS(r.endKind==="C4" ? r.C4 : r.sunset, 2) || contacts.SS;
+    contacts.C2=null; contacts.C3=null;
+    ["C1","MX","SS"].forEach(k=>{ const el=document.getElementById("t"+k); if(contacts[k]) el.value=contacts[k]; });
+    updateKindLabels();
+    announced={};
+    saveState(); render(); tick();
+    if(res){
+      res.className="locresult warn";
+      res.textContent=`◐ ${label}: PARTIAL ${magPct}% — no totality. Partial run sheet loaded, filter stays on throughout. Max at ${contacts.MX}.`;
+    }
+    msg(`Partial ${magPct}% — partial sheet loaded`);
+    return true;
+  }
+  mode="total";
   kinds.start = r.startKind;
   kinds.end   = r.endKind;
   contacts.C1 = utToHMS(r.startKind==="C1" ? r.C1 : r.sunrise, 2) || contacts.C1;
   contacts.C2 = utToHMS(r.C2,2);
   contacts.C3 = utToHMS(r.C3,2);
   contacts.SS = utToHMS(r.endKind==="C4" ? r.C4 : r.sunset, 2) || contacts.SS;
-  ["C1","C2","C3","SS"].forEach(k=>document.getElementById("t"+k).value=contacts[k]);
+  ["C1","C2","C3","MX","SS"].forEach(k=>{const el=document.getElementById("t"+k); if(contacts[k]) el.value=contacts[k];});
   updateKindLabels();
   announced={};
   saveState(); render(); tick();
@@ -1015,8 +1093,8 @@ function pinPreview(){
     res.className="locresult bad";
     res.textContent=`${c.lat.toFixed(4)}, ${c.lng.toFixed(4)} · NO ECLIPSE visible here`;
   }else{
-    res.className="locresult bad";
-    res.textContent=`${c.lat.toFixed(4)}, ${c.lng.toFixed(4)} · ⚠ PARTIAL ONLY (${Math.round(r.mag*100)}%) — pan into the shaded band`;
+    res.className="locresult warn";
+    res.textContent=`${c.lat.toFixed(4)}, ${c.lng.toFixed(4)} · ◐ PARTIAL ${Math.round(r.mag*100)}% · max ${utToHMS(r.max,2)} — sets the partial sheet`;
   }
 }
 function initMap(){
@@ -1119,7 +1197,7 @@ document.getElementById("simSet").addEventListener("click",()=>{
   simTime=parseT(n); announced={}; tick();
 });
 document.getElementById("simFirst").addEventListener("click",()=>{
-  const first = CUES.filter(c=>!c.phase).map(cueTime).filter(v=>v!=null).sort((a,b)=>a-b)[0];
+  const first = activeCues().filter(c=>!c.phase).map(cueTime).filter(v=>v!=null).sort((a,b)=>a-b)[0];
   if(first!=null){
     simTime = first - 10;
     announced={};
@@ -1174,23 +1252,24 @@ function buildPrintSheet(){
   const dur = (c2!=null&&c3!=null&&c3>c2) ? `${Math.floor((c3-c2)/60)}m ${String((c3-c2)%60).padStart(2,"0")}s` : "—";
   const part = (c1!=null&&c2!=null&&c2>c1) ? `${Math.round((c2-c1)/60)} min` : "—";
   let rows="";
-  CUES.forEach(c=>{
+  activeCues().forEach(c=>{
     if(c.phase){ rows+=`<tr class="pphase"><td colspan="4">${c.phase}</td></tr>`; return; }
     const t=cueTime(c);
     const tot = c.ref==="C2" && c.off>=0 || c.ref==="C3" && c.off<0;
     rows+=`<tr class="${tot?"ptot":""}">
       <td class="pl">${t!=null?fmtT(t):"--:--"}</td>
-      <td class="po">${fmtOff(c.ref==="SS"?(kinds.end==="C4"?"C4":"Set"):c.ref, c.off)}</td>
+      <td class="po">${fmtOff(c.ref==="SS"?(kinds.end==="C4"?"C4":"Set"):(c.ref==="MX"?"Max":c.ref), c.off)}</td>
       <td class="${c.danger?"": ""}"><span class="${c.danger?"pdanger":""}">${tags(c)}${c.act}</span></td>
       <td class="pn">${c.note||""}</td>
     </tr>`;
   });
   document.getElementById("printsheet").innerHTML = `
-    <h2>Eclipse Field Run Sheet <em>·</em> 12 Aug 2026 <em>·</em> Totality ${dur} <em>·</em> Partial ${part}</h2>
+    <h2>Eclipse Field Run Sheet <em>·</em> 12 Aug 2026 <em>·</em> ${mode==="partial"?`PARTIAL ${magPct}% — no totality`:`Totality ${dur} <em>·</em> Partial ${part}`}</h2>
     <div class="p-contacts">
       ${contactRow(kinds.start==="C1"?"C1":"Sunrise","C1",kinds.start==="C1"?"First contact — partial begins":"Eclipse underway at sunrise")}
-      ${contactRow("C2","C2","Totality begins — FILTER OFF",true)}
-      ${contactRow("C3","C3","Totality ends — FILTER ON",true)}
+      ${mode==="partial"
+          ? contactRow("Max","MX",`Deepest crescent — ${magPct}% · FILTER STAYS ON`,true)
+          : contactRow("C2","C2","Totality begins — FILTER OFF",true)+contactRow("C3","C3","Totality ends — FILTER ON",true)}
       ${contactRow(kinds.end==="C4"?"C4":"Sunset","SS",kinds.end==="C4"?"Last contact — eclipse over":"Sun sets mid-partial (no C4)")}
     </div>
     <table>
@@ -1200,12 +1279,12 @@ function buildPrintSheet(){
     <div class="p-cols">
       <div>
         <table class="p-ref">
-          <tr><td>TELE partial</td><td>ISO 160 · f/8 · ~1/1000 (test) · filter ON</td></tr>
-          <tr><td>TELE beads/ring</td><td>ISO 160 · f/8 · 1/4000 · filter OFF · burst</td></tr>
-          <tr><td>TELE totality</td><td>ISO 160 · f/8 · bracket 1/2000 → 1/2s</td></tr>
-          <tr><td>SONY eclipse</td><td>ISO 3200 · f/1.8 · 2s continuous</td></tr>
-          <tr><td>SONY Perseids</td><td>ISO 3200 · f/1.8 · 10s continuous (after dark)</td></tr>
-          <tr><td>WIDE timelapse</td><td>ISO 400 · f/4 · aperture priority · 5s interval</td></tr>
+          <tr><td>TELE partial</td><td>ISO 800 · f/5.6 · test with sun LOW · filter ON</td></tr>
+          <tr><td>TELE beads/ring</td><td>ISO 800 · f/5.6 · 1/4000 · drive CH · filter OFF</td></tr>
+          <tr><td>TELE totality</td><td>ISO 800 · f/5.6 · BKT 7fr × 1⅔EV · base 1/60</td></tr>
+          <tr><td>SONY totality</td><td>ISO 400 · f/1.8 · 2s · cont. Lo · from C2 −3m</td></tr>
+          <tr><td>SONY Perseids</td><td>ISO 3200–6400 · f/1.8 · 10s · new moon, 40–60° off radiant</td></tr>
+          <tr><td>WIDE timelapse</td><td>ISO 800 · f/4 · A mode · AVERAGE metering · EC −1⅓ · 5s</td></tr>
           <tr><td>SEESTAR</td><td>Solar mode · tracks itself · filter off C2−60s, on C3+30s</td></tr>
         </table>
       </div>
@@ -1225,7 +1304,7 @@ function buildPrintSheet(){
         </svg>
         <b>Sun drift @ 400mm:</b> frame 3.4° × 2.2° (~6 sun-widths) · drift 0.25°/min down-right ·
         crosses long side ~13 min, short ~9 min · recentre every 3–4 min · park sun upper-left at C2 −5m ·
-        max shutter without trailing 1/2s. Seestar tracks itself — level tripod, clear horizon to ~6°.
+        max shutter without trailing 1/2s. Seestar tracks itself — level tripod, clear horizon to ~6°. <b>All bodies:</b> Long Exposure NR OFF, fixed WB 5500K, RAW lossless, image review OFF.
       </div>
     </div>
     <div class="p-foot">Filter ON except C2→C3 · glasses on eyes for all partials · xjubier.free.fr · timeanddate.com/eclipse</div>`;
