@@ -283,7 +283,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
   </div>
   <div class="times">
     <div class="tcard">
-      <label>C1</label><small>First contact — partial begins</small>
+      <label id="labC1">C1</label><small id="subC1">First contact — partial begins</small>
       <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tC1" value="19:34:40">
     </div>
     <div class="tcard total">
@@ -295,7 +295,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
       <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tC3" value="20:30:27">
     </div>
     <div class="tcard">
-      <label>Sunset</label><small>Sun sets mid-partial (no C4)</small>
+      <label id="labSS">Sunset</label><small id="subSS">Sun sets mid-partial (no C4)</small>
       <input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="HH:MM:SS" id="tSS" value="21:07:00">
     </div>
   </div>
@@ -414,9 +414,9 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 
 <footer>
   Filter ON at all times except C2→C3. Eclipse glasses on your eyes for every partial phase.
-  Exact times: <a href="https://xjubier.free.fr/en/site_pages/solar_eclipses/TSE_2026_GoogleMapFull.html" target="_blank" rel="noopener">Jubier interactive map</a> ·
-  <a href="https://www.timeanddate.com/eclipse/solar/2026-august-12" target="_blank" rel="noopener">timeanddate.com</a> ·
-  <a href="https://www.solareclipsetimer.com" target="_blank" rel="noopener">Solar Eclipse Timer app</a> — GPS-timed spoken contact countdowns, a good belt-and-braces backup to this sheet.
+  Exact times: <a href="http://xjubier.free.fr/en/site_pages/solar_eclipses/TSE_2026_GoogleMapFull.html" target="_blank" rel="noopener">Jubier map</a> (http only) ·
+  <a href="https://eclipse.gsfc.nasa.gov/SEsearch/SEsearchmap.php?Ecl=20260812" target="_blank" rel="noopener">NASA map</a> ·
+  <a href="https://www.timeanddate.com/eclipse/solar/2026-august-12" target="_blank" rel="noopener">timeanddate.com</a>
 </footer>
 
 <div id="printsheet"></div>
@@ -478,18 +478,37 @@ function eclCircumstances(lat, lonEast, elev){
   const total = dist < Math.abs(sMax.L2);
   const C1=contact(false,-1), C4=contact(false,1);
   const C2= total? contact(true,-1):null, C3= total? contact(true,1):null;
-  // sunset: sun altitude −0.833° after max
-  let ts=tmax, sunset=null;
-  for(let i=0;i<40;i++){
-    const s=st(ts), s2=st(ts+0.01);
-    const step=(-0.833-s.alt)/((s2.alt-s.alt)/0.01);
-    ts+=step;
-    if(Math.abs(step)<1e-6){ sunset=ts; break; }
+  const altAt = t => st(t).alt;
+  // robust horizon crossings: scan then bisect
+  function crossing(from, to){
+    const step=(to-from)/240;
+    let prev=altAt(from), pt=from;
+    for(let t=from+step; (step>0? t<=to : t>=to); t+=step){
+      const a=altAt(t);
+      if((prev+0.833)*(a+0.833)<0){
+        let lo=pt, hi=t;
+        for(let i=0;i<40;i++){
+          const m=(lo+hi)/2;
+          if((altAt(lo)+0.833)*(altAt(m)+0.833)<0) hi=m; else lo=m;
+        }
+        return (lo+hi)/2;
+      }
+      prev=a; pt=t;
+    }
+    return null;
   }
+  const sunset  = crossing(tmax, tmax+14);   // first setting after max
+  const sunrise = crossing(tmax, tmax-14);   // last rising before max
   const toUT=x=> x==null?null: EL.t0+x-EL.dT/3600;
-  const mag=(sMax.L1-dist)/(sMax.L1+Math.abs(sMax.L2)); // partial magnitude approx
+  const altC1 = C1!=null? altAt(C1):null;
+  const altC4 = C4!=null? altAt(C4):null;
+  const mag=(sMax.L1-dist)/(sMax.L1+Math.abs(sMax.L2));
   return {C1:toUT(C1),C2:toUT(C2),C3:toUT(C3),C4:toUT(C4),max:toUT(tmax),
-          sunset:toUT(sunset), total, mag, altMax:sMax.alt};
+          sunrise:toUT(sunrise), sunset:toUT(sunset),
+          altC1, altC4,
+          startKind: (altC1!=null && altC1>=0) ? "C1" : "sunrise",
+          endKind:   (altC4!=null && altC4>=0) ? "C4" : "sunset",
+          total, mag, altMax:sMax.alt};
 }
 function utToHMS(ut, tz){ // → "HH:MM:SS" local
   if(ut==null) return null;
@@ -643,6 +662,25 @@ const store = {
 
 // ---------- state ----------
 let contacts = {C1:"19:34:40", C2:"20:29:02", C3:"20:30:27", SS:"21:07:00"};
+let kinds = {start:"C1", end:"sunset"};
+function updateKindLabels(){
+  const l1=document.getElementById("labC1"), s1=document.getElementById("subC1");
+  const l4=document.getElementById("labSS"), s4=document.getElementById("subSS");
+  if(kinds.start==="C1"){ l1.textContent="C1"; s1.textContent="First contact — partial begins"; }
+  else { l1.textContent="Sunrise"; s1.textContent="Eclipse already underway at sunrise"; }
+  if(kinds.end==="C4"){ l4.textContent="C4"; s4.textContent="Last contact — eclipse over"; }
+  else { l4.textContent="Sunset"; s4.textContent="Sun sets mid-partial (no C4)"; }
+  const last=CUES[CUES.length-1];
+  if(kinds.end==="C4"){
+    last.act="C4 — eclipse over. Final frame, pack down.";
+    last.note="Filters off once the sun is clear. Later: Sony → 10s · f/1.8 · ISO 3200 for Perseids.";
+    last.voice="C four. Eclipse over.";
+  } else {
+    last.act="Partially-eclipsed sun on the horizon — filters stay ON.";
+    last.note="Sun sets before C4 — a rare shot. Later: Sony → 10s · f/1.8 · ISO 3200 for Perseids.";
+    last.voice="Sunset. Filters stay on.";
+  }
+}
 let checks = {};
 let voiceOn = false;
 let announced = {};
@@ -757,7 +795,7 @@ function render(){
       <div class="chk">${checks[idx]?"✓":""}</div>
       <div class="rtimes">
         <div class="rt-local">${t!=null?fmtT(t):"--:--"}</div>
-        <div class="rt-off">${fmtOff(c.ref==="SS"?"Set":c.ref, c.off)}</div>
+        <div class="rt-off">${fmtOff(c.ref==="SS"?(kinds.end==="C4"?"C4":"Set"):c.ref, c.off)}</div>
       </div>
       <div class="rbody">
         <div class="ract ${c.danger?"danger":""}">${(c.cam||[]).map(x=>`<span class="tag ${x}">${TAGNAMES[x]}</span>`).join("")}${c.act}</div>
@@ -843,7 +881,7 @@ function msg(text){
   msgTimer=setTimeout(()=>m.classList.remove("show"),1800);
 }
 async function saveState(){
-  await store.set("eclipse-2026", JSON.stringify({contacts,checks}));
+  await store.set("eclipse-2026", JSON.stringify({contacts,checks,kinds}));
 }
 async function loadState(){
   try{
@@ -852,11 +890,13 @@ async function loadState(){
       const s=JSON.parse(raw);
       if(s.contacts) contacts={...contacts,...s.contacts};
       if(s.checks) checks=s.checks;
+      if(s.kinds) kinds={...kinds,...s.kinds};
     }
   }catch(e){}
   ["C1","C2","C3","SS"].forEach(k=>{
     document.getElementById("t"+k).value=contacts[k];
   });
+  updateKindLabels();
 }
 
 // ---------- wire up ----------
@@ -893,17 +933,20 @@ function applyComputed(r, label){
     msg(`⚠ ${label}: outside totality — times not changed`);
     return false;
   }
-  contacts.C1=utToHMS(r.C1,2);
-  contacts.C2=utToHMS(r.C2,2);
-  contacts.C3=utToHMS(r.C3,2);
-  contacts.SS=utToHMS(r.sunset,2);
+  kinds.start = r.startKind;
+  kinds.end   = r.endKind;
+  contacts.C1 = utToHMS(r.startKind==="C1" ? r.C1 : r.sunrise, 2) || contacts.C1;
+  contacts.C2 = utToHMS(r.C2,2);
+  contacts.C3 = utToHMS(r.C3,2);
+  contacts.SS = utToHMS(r.endKind==="C4" ? r.C4 : r.sunset, 2) || contacts.SS;
   ["C1","C2","C3","SS"].forEach(k=>document.getElementById("t"+k).value=contacts[k]);
+  updateKindLabels();
   announced={};
   saveState(); render(); tick();
   const dur=Math.round((r.C3-r.C2)*3600);
   if(res){
     res.className="locresult ok";
-    res.textContent=`✓ ${label}: totality ${Math.floor(dur/60)}m ${String(dur%60).padStart(2,"0")}s · sun alt ${r.altMax.toFixed(1)}° at max · times set (CEST). Verify against Jubier before the day.`;
+    res.textContent=`✓ ${label}: totality ${Math.floor(dur/60)}m ${String(dur%60).padStart(2,"0")}s · sun ${r.altMax.toFixed(1)}° at max · ends at ${r.endKind==="C4"?"C4":"sunset"}. Times set (CEST).`;
   }
   msg(`Times set for ${label}`);
   return true;
@@ -1120,11 +1163,12 @@ function buildPrintSheet(){
     C1:`<svg width="42" height="26" viewBox="0 0 46 30"><circle cx="14" cy="15" r="9" fill="#f5a623" stroke="#141210" stroke-width="1"/><circle cx="32" cy="15" r="9" fill="#141210" opacity=".12"/><circle cx="32" cy="15" r="9" fill="none" stroke="#141210" stroke-width="1" stroke-dasharray="2 2"/></svg>`,
     C2:`<svg width="42" height="26" viewBox="0 0 46 30"><circle cx="23" cy="15" r="9" fill="#141210"/><circle cx="23" cy="15" r="10.5" fill="none" stroke="#b4530a" stroke-width="1.6"/></svg>`,
     C3:`<svg width="42" height="26" viewBox="0 0 46 30"><circle cx="23" cy="15" r="9" fill="#141210"/><circle cx="23" cy="15" r="9.8" fill="none" stroke="#b4530a" stroke-width="1.2"/><circle cx="15" cy="10.5" r="2.4" fill="#fff" stroke="#b4530a" stroke-width="1"/></svg>`,
+    C4:`<svg width="42" height="26" viewBox="0 0 46 30"><circle cx="32" cy="15" r="9" fill="#f5a623" stroke="#141210" stroke-width="1"/><circle cx="14" cy="15" r="9" fill="#141210" opacity=".12"/><circle cx="14" cy="15" r="9" fill="none" stroke="#141210" stroke-width="1" stroke-dasharray="2 2"/></svg>`,
     SS:`<svg width="42" height="26" viewBox="0 0 46 30"><circle cx="27" cy="13" r="8" fill="#f5a623" stroke="#141210" stroke-width="1"/><circle cx="13" cy="13" r="8" fill="#141210" opacity=".12"/><circle cx="13" cy="13" r="8" fill="none" stroke="#141210" stroke-width="1" stroke-dasharray="2 2"/><rect x="2" y="23" width="42" height="5" fill="#141210" opacity=".6"/></svg>`
   };
   const contactRow = (name,key,def,tt) => {
     const t=parseT(contacts[key]);
-    return `<div class="p-contact ${tt?"tt":""}">${SVGS[key]||""}<b>${name}</b><span class="pt">${t!=null?fmtT(t):"—"}</span><small>${def}</small></div>`;
+    return `<div class="p-contact ${tt?"tt":""}">${SVGS[key==="SS"&&kinds.end==="C4"?"C4":key]||""}<b>${name}</b><span class="pt">${t!=null?fmtT(t):"—"}</span><small>${def}</small></div>`;
   };
   const c2=parseT(contacts.C2), c3=parseT(contacts.C3), c1=parseT(contacts.C1);
   const dur = (c2!=null&&c3!=null&&c3>c2) ? `${Math.floor((c3-c2)/60)}m ${String((c3-c2)%60).padStart(2,"0")}s` : "—";
@@ -1136,7 +1180,7 @@ function buildPrintSheet(){
     const tot = c.ref==="C2" && c.off>=0 || c.ref==="C3" && c.off<0;
     rows+=`<tr class="${tot?"ptot":""}">
       <td class="pl">${t!=null?fmtT(t):"--:--"}</td>
-      <td class="po">${fmtOff(c.ref==="SS"?"Set":c.ref, c.off)}</td>
+      <td class="po">${fmtOff(c.ref==="SS"?(kinds.end==="C4"?"C4":"Set"):c.ref, c.off)}</td>
       <td class="${c.danger?"": ""}"><span class="${c.danger?"pdanger":""}">${tags(c)}${c.act}</span></td>
       <td class="pn">${c.note||""}</td>
     </tr>`;
@@ -1144,10 +1188,10 @@ function buildPrintSheet(){
   document.getElementById("printsheet").innerHTML = `
     <h2>Eclipse Field Run Sheet <em>·</em> 12 Aug 2026 <em>·</em> Totality ${dur} <em>·</em> Partial ${part}</h2>
     <div class="p-contacts">
-      ${contactRow("C1","C1","First contact — partial begins")}
+      ${contactRow(kinds.start==="C1"?"C1":"Sunrise","C1",kinds.start==="C1"?"First contact — partial begins":"Eclipse underway at sunrise")}
       ${contactRow("C2","C2","Totality begins — FILTER OFF",true)}
       ${contactRow("C3","C3","Totality ends — FILTER ON",true)}
-      ${contactRow("Sunset","SS","Sun sets mid-partial (no C4)")}
+      ${contactRow(kinds.end==="C4"?"C4":"Sunset","SS",kinds.end==="C4"?"Last contact — eclipse over":"Sun sets mid-partial (no C4)")}
     </div>
     <table>
       <tr><th>Local</th><th>Offset</th><th>Action</th><th>Notes</th></tr>
